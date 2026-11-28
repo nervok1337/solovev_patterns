@@ -198,24 +198,29 @@ def test_success_legacy_serialization_swagger_and_reports(client):
     formats = client.get("/api/report-formats")
     spec = yaml.safe_load(client.get("/api-spec.yaml").text)
     swagger_spec = client.get("/openapi.json").json()
+    swagger_ui = client.get("/ui/")
     after = factory.create(main.storage).convert(main.storage)
     loader = json_deserializer(deserializer(deserialize_factory()))
     restored = loader.loads_storage(json.dumps(after))
+    round_trip = factory.create(restored).convert(restored)
+    default_report = client.get("/api/get_default_report", params=params)
+    reports = [client.get("/api/get_report", params={**params, "format": name}) for name in formats.json()]
+    updated = client.put(f"/api/entities/groups/{entity['unique_code']}", json={"name": "Новое имя"})
+    updated_report = client.get("/api/get_report", params={**params, "format": "TXT"})
 
     # Проверки
     assert before == after
-    assert factory.create(restored).convert(restored) == before
+    assert round_trip == before
     assert set(after) == {"ranges", "groups", "warehouses", "nomenclatures", "recipes", "transactions", "is_loaded"}
-    assert client.get("/ui/").status_code == 200
+    assert swagger_ui.status_code == 200
     assert "/api/entities/{entity_type}/{code}" in spec["paths"]
     assert swagger_spec["servers"] == [{"url": ""}]
-    assert formats.status_code == 200 and formats.json()
-    assert client.get("/api/get_default_report", params=params).status_code == 200
-    for name in formats.json():
-        report = client.get("/api/get_report", params={**params, "format": name})
+    assert formats.status_code == 200 and reports
+    assert default_report.status_code == 200
+    for report in reports:
         assert report.status_code == 200 and report.content, report.text
-    assert client.put(f"/api/entities/groups/{entity['unique_code']}", json={"name": "Новое имя"}).status_code == 200
-    assert "Новое имя" in client.get("/api/get_report", params={**params, "format": "TXT"}).text
+    assert updated.status_code == updated_report.status_code == 200
+    assert "Новое имя" in updated_report.text
 
 
 def test_success_settings_use_general_deserialization_and_preserve_previous_on_error(tmp_path, monkeypatch):

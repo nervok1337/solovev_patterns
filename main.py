@@ -156,7 +156,7 @@ settings.load("settings.json")
 storage = storage_manager()
 storage.convert(settings.settings)
 
-factory = report_factory(settings.settings)
+factory = report_factory(lambda: settings.settings.response_format)
 convertors = convert_factory()
 mapper = entity_mapper(deserialize_factory(), convertors)
 crud = crud_service(storage_adapter(storage, mapper, settings.settings), events)

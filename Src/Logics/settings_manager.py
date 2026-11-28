@@ -29,6 +29,7 @@ class settings_manager(abstract_manager):
             return
 
         self.__settings = settings_model()
+        self.__settings.set_change_handler(self.__setting_changed)
         self.__is_loaded = False
         self.__initialized = True
 
@@ -65,22 +66,41 @@ class settings_manager(abstract_manager):
         changed = []
         if self.__is_loaded and self.__events is not None:
             changed = self.__changed_fields(self.__settings, converted_settings)
+        self.__settings.set_change_handler(None)
+        converted_settings.set_change_handler(self.__setting_changed)
         self.__settings = converted_settings
         self.__is_loaded = True
-        if changed:
-            self.__events.publish("INFO", "settings", f"Изменены настройки: {', '.join(changed)}")
+        self.__publish_changes(changed)
         return True
 
-    @staticmethod
-    def __changed_fields(previous: settings_model, current: settings_model) -> list[str]:
+    @classmethod
+    def __changed_fields(cls, previous: settings_model, current: settings_model) -> list[str]:
         """Сравнивает значения параметров и возвращает только имена изменённых полей."""
         changed = [field for field in common.get_fields(current)
                    if field not in ("unique_code", "organization")
                    and getattr(previous, field) != getattr(current, field)]
-        changed.extend(f"organization.{field}" for field in common.get_fields(current.organization)
-                       if field != "unique_code"
-                       and getattr(previous.organization, field, None) != getattr(current.organization, field))
+        changed.extend(cls.__organization_changes(previous.organization, current.organization))
         return changed
+
+    @staticmethod
+    def __organization_changes(previous: object, current: object) -> list[str]:
+        """Сравнивает реквизиты организации без служебного идентификатора."""
+        return [f"organization.{field}" for field in common.get_fields(current)
+                if field != "unique_code" and getattr(previous, field, None) != getattr(current, field)]
+
+    def __setting_changed(self, field: str, previous: object, current: object) -> None:
+        """Обрабатывает изменение через публичное свойство активной модели."""
+        if self.__events is None:
+            return
+        if field == "organization":
+            self.__publish_changes(self.__organization_changes(previous, current))
+        elif previous != current:
+            self.__publish_changes([field])
+
+    def __publish_changes(self, changed: list[str]) -> None:
+        """Публикует имена изменённых настроек."""
+        if changed and self.__events is not None:
+            self.__events.publish("INFO", "settings", f"Изменены настройки: {', '.join(changed)}")
 
     @property
     def settings(self) -> settings_model:

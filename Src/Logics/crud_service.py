@@ -25,7 +25,12 @@ class crud_service:
 
     def list(self, collection):
         """Возвращает согласованный снимок запрошенной коллекции."""
-        with self.__track(self.__subsystem(collection), "LIST", collection, level="DEBUG"), self.__repository.locked():
+        with self.__track(self.__subsystem(collection), "LIST", collection, level="DEBUG"):
+            return self.__read_collection(collection)
+
+    def __read_collection(self, collection):
+        """Читает коллекцию под общей блокировкой для списков, фильтров и ОСВ."""
+        with self.__repository.locked():
             return self.__adapter.list(collection)
 
     def __criteria(self, filters) -> list[filter_dto]:
@@ -34,17 +39,17 @@ class crud_service:
 
     def select(self, collection, filters):
         """Фильтрует согласованный снимок любой коллекции общим прототипом."""
-        criteria = self.__criteria(filters)
-        items = self.list(collection)
-        model_type = self.__repository.types()[collection]
-        return prototype(items, model_type).clone(criteria)
+        with self.__track(self.__subsystem(collection), "FILTER", collection, level="DEBUG"):
+            criteria = self.__criteria(filters)
+            items = self.__read_collection(collection)
+            model_type = self.__repository.types()[collection]
+            return prototype(items, model_type).clone(criteria)
 
     def turnover(self, filters, **period):
         """Передаёт исходные движения расчёту ОСВ до применения условий отбора."""
         with self.__track("warehouse", "TURNOVER", level="DEBUG"):
             criteria = self.__criteria(filters)
-            with self.__repository.locked():
-                transactions = self.__adapter.list("transactions")
+            transactions = self.__read_collection("transactions")
             return turnover_service(transactions, **period).build(criteria)
 
     def snapshot(self) -> dict:
@@ -106,7 +111,8 @@ class crud_service:
         details = [f"код={entity.unique_code}"]
         if isinstance(entity, transaction_model):
             movement = "приход" if entity.value > 0 else "расход"
-            details.extend((f"склад={entity.storage.unique_code}", movement, f"количество={abs(entity.value):g}"))
+            quantity = str(abs(entity.value)).removesuffix(".0")
+            details.extend((f"склад={entity.storage.unique_code}", movement, f"количество={quantity}"))
         return details
 
     @contextmanager
