@@ -2,7 +2,7 @@ from Src.Dtos.filter_dto import filter_dto
 from Src.Logics.deserialize_factory import deserialize_factory
 from Src.Logics.deserializer import deserializer
 from Src.Logics.prototype import prototype
-from Src.Logics.turnover_prototype import turnover_prototype
+from Src.Logics.turnover_service import turnover_service
 
 
 class crud_service:
@@ -37,7 +37,7 @@ class crud_service:
     def turnover(self, filters, **period):
         """Передаёт исходные движения расчёту ОСВ до применения условий отбора."""
         criteria = self.__criteria(filters)
-        return turnover_prototype(self.list("transactions"), **period).build(criteria)
+        return turnover_service(self.list("transactions"), **period).build(criteria)
 
     def snapshot(self) -> dict:
         """Читает полный согласованный снимок текущих данных, включая новые коллекции."""

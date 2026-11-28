@@ -1,4 +1,4 @@
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from copy import copy
 from operator import contains, eq
 from typing import Generic, Self, TypeVar, get_args, get_type_hints
@@ -30,8 +30,8 @@ class prototype(Generic[T]):
         """Возвращает отдельный список с выбранными доменными объектами."""
         return list(self._items)
 
-    def clone(self, filters: list[filter_dto]) -> Self:
-        """Копирует прототип с сохранением подтипа; модели не изменяются и не дублируются."""
+    def clone(self, filters: list[filter_dto], *, predicate: Callable[[T], bool] | None = None) -> Self:
+        """Отбирает модели по DTO и необязательному условию по объекту."""
         for condition in filters:
             if not isinstance(condition, filter_dto):
                 raise ValueError("Ожидается DTO условия фильтрации")
@@ -40,7 +40,8 @@ class prototype(Generic[T]):
         result = copy(self)
         result._items = tuple(
             item for item in self._items
-            if all(self.__matches(item, condition) for condition in filters)
+            if (predicate is None or predicate(item))
+            and all(self.__matches(item, condition) for condition in filters)
         )
         return result
 

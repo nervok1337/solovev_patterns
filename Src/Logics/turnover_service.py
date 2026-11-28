@@ -8,7 +8,7 @@ from Src.Logics.prototype import prototype
 from Src.Models.transaction_model import transaction_model
 
 
-class turnover_prototype:
+class turnover_service:
     """Рассчитывает начальные остатки и использует общий прототип для отбора движений."""
 
     def __init__(self, source: Iterable[transaction_model],
@@ -22,32 +22,40 @@ class turnover_prototype:
         self.__start, self.__end = start, end
 
     def build(self, filters: list[filter_dto]) -> list[turnover_row_dto]:
-        """Считает остатки до отбора, затем обороты по отфильтрованным данным периода."""
-        source = tuple(item for item in self.__items
-                       if self.__end is None or item.period.date() <= self.__end)
+        """Считает начальные остатки по истории и обороты за выбранный период."""
+        source = prototype(self.__items, transaction_model)
+        start, end = self.__start, self.__end
         history = {}
-        for item in source:
-            if self.__start is not None and item.period.date() < self.__start:
+        if start is not None:
+            previous = source.clone([], predicate=lambda item: item.period.date() < start)
+            for item in previous.data:
                 history.setdefault(self.__key(item), []).append(item.value)
         opening = {key: fsum(values) for key, values in history.items()}
 
-        selected = prototype(source, transaction_model).clone(filters)
+        selected = source.clone(filters, predicate=lambda item: end is None or item.period.date() <= end)
+        period = selected
+        if start is not None:
+            period = selected.clone([], predicate=lambda item: item.period.date() >= start)
+        movements = {}
+        for item in period.data:
+            movements.setdefault(self.__key(item), []).append(item.value)
+
+        # Сохраняем строки, для которых отобрались только движения до начала периода.
         groups = {}
         for item in selected.data:
-            groups.setdefault(self.__key(item), []).append(item)
-        return [self.__build_row(items, opening.get(key, 0.0)) for key, items in groups.items()]
+            groups.setdefault(self.__key(item), item)
+        return [self.__build_row(item, opening.get(key, 0.0), movements.get(key, []))
+                for key, item in groups.items()]
 
     @staticmethod
     def __key(item: transaction_model) -> tuple[str, str, str]:
         """Разделяет движения по складу, товару и единице измерения."""
         return item.storage.unique_code, item.nomenclature.unique_code, item.range.unique_code
 
-    def __build_row(self, items: list[transaction_model], opening: float) -> turnover_row_dto:
+    @staticmethod
+    def __build_row(item: transaction_model, opening: float, values: list[float]) -> turnover_row_dto:
         """Собирает именованные суммы одной группы без деталей формата HTTP."""
-        first = items[0]
-        period = [item for item in items
-                  if self.__start is None or item.period.date() >= self.__start]
-        income = fsum(item.value for item in period if item.value > 0)
-        expense = fsum(-item.value for item in period if item.value < 0)
-        return turnover_row_dto(first.storage, first.nomenclature, first.range,
+        income = fsum(value for value in values if value > 0)
+        expense = fsum(-value for value in values if value < 0)
+        return turnover_row_dto(item.storage, item.nomenclature, item.range,
                                 opening_balance=opening, income=income, expense=expense)
