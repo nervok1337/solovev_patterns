@@ -1,7 +1,9 @@
 from datetime import date
+from os import environ
+from pathlib import Path
 
 import connexion
-from connexion.options import SwaggerUIOptions
+from connexion.middleware.main import MiddlewarePosition
 from flask import jsonify, make_response, request, send_from_directory
 
 from Src.Dtos.report_type_dto import report_type_enum
@@ -11,6 +13,9 @@ from Src.Logics.storage_manager import storage_manager
 from Src.Logics.convert_factory import convert_factory
 from Src.Logics.deserialize_factory import deserialize_factory
 from Src.Logics.entity_mapper import entity_mapper
+from Src.Logics.http_logging_middleware import http_logging_middleware
+from Src.Logics.logger_manager import logger_manager
+from Src.Logics.observer import observer
 from Src.Logics.storage_adapter import storage_adapter
 from Src.Logics.crud_service import crud_service
 from Src.Core.validator import argument_exception, operation_exception
@@ -20,7 +25,7 @@ api = connexion.FlaskApp(__name__)
 
 @api.route("/api-spec.yaml", methods=["GET"])
 def get_openapi_spec():
-    """Отдаёт Swagger исходную спецификацию с сохранением адресов серверов."""
+    """Отдаёт исходную спецификацию с сохранением адресов серверов."""
     return send_from_directory(api.app.root_path, "openapi.yaml", mimetype="application/yaml")
 
 
@@ -139,7 +144,13 @@ def conflicting_entity(error):
 
 
 # Сборка приложения: прежнее хранилище остаётся источником начальных данных.
-settings = settings_manager()
+events = observer()
+log_path = Path(environ.get("PATTERNS_LOG_PATH", Path(__file__).with_name("logs") / "application.jsonl"))
+logger = logger_manager(log_path)
+events.subscribe(logger.write)
+api.add_middleware(http_logging_middleware, position=MiddlewarePosition.BEFORE_EXCEPTION, events=events)
+
+settings = settings_manager(events)
 settings.load("settings.json")
 
 storage = storage_manager()
@@ -148,7 +159,7 @@ storage.convert(settings.settings)
 factory = report_factory(settings.settings)
 convertors = convert_factory()
 mapper = entity_mapper(deserialize_factory(), convertors)
-crud = crud_service(storage_adapter(storage, mapper, settings.settings))
+crud = crud_service(storage_adapter(storage, mapper, settings.settings), events)
 
 for error_type in (ValueError, argument_exception):
     api.app.register_error_handler(error_type, invalid_data)
@@ -159,9 +170,6 @@ api.add_api(
     "openapi.yaml",
     strict_validation=True,
     validate_responses=True,
-    swagger_ui_options=SwaggerUIOptions(
-        swagger_ui_template_arguments={"openapi_spec_url": "/api-spec.yaml"},
-    ),
 )
 
 if __name__ == "__main__":

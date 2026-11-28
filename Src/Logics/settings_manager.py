@@ -1,24 +1,30 @@
 import json
 
 from Src.Core.abstract_manager import abstract_manager
+from Src.Core.common import common
 from Src.Core.validator import argument_exception, validator
 from Src.Dtos.report_type_dto import report_type_enum
 from Src.Logics.deserialize_factory import deserialize_factory
 from Src.Logics.deserializer import deserializer
+from Src.Logics.observer import observer
 from Src.Models.settings_model import settings_model
 
 
 class settings_manager(abstract_manager):
     """Преобразует настройки и предоставляет единый экземпляр менеджера."""
 
-    def __new__(cls):
+    __events: observer | None = None
+
+    def __new__(cls, events: observer | None = None):
         """Возвращает единственный экземпляр менеджера настроек."""
         if not hasattr(cls, "instance"):
             cls.instance = super().__new__(cls)
         return cls.instance
 
-    def __init__(self) -> None:
+    def __init__(self, events: observer | None = None) -> None:
         """Инициализирует состояние только при первом создании singleton."""
+        if events is not None:
+            self.__events = events
         if getattr(self, "_settings_manager__initialized", False):
             return
 
@@ -55,9 +61,26 @@ class settings_manager(abstract_manager):
             converted_settings = deserializer(deserialize_factory()).deserialize(values, settings_model)
         except (KeyError, ValueError) as error:
             raise argument_exception(str(error)) from error
+
+        changed = []
+        if self.__is_loaded and self.__events is not None:
+            changed = self.__changed_fields(self.__settings, converted_settings)
         self.__settings = converted_settings
         self.__is_loaded = True
+        if changed:
+            self.__events.publish("INFO", "settings", f"Изменены настройки: {', '.join(changed)}")
         return True
+
+    @staticmethod
+    def __changed_fields(previous: settings_model, current: settings_model) -> list[str]:
+        """Сравнивает значения параметров и возвращает только имена изменённых полей."""
+        changed = [field for field in common.get_fields(current)
+                   if field not in ("unique_code", "organization")
+                   and getattr(previous, field) != getattr(current, field)]
+        changed.extend(f"organization.{field}" for field in common.get_fields(current.organization)
+                       if field != "unique_code"
+                       and getattr(previous.organization, field, None) != getattr(current.organization, field))
+        return changed
 
     @property
     def settings(self) -> settings_model:

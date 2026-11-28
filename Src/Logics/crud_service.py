@@ -1,18 +1,23 @@
+from contextlib import contextmanager
+
 from Src.Dtos.filter_dto import filter_dto
 from Src.Logics.deserialize_factory import deserialize_factory
 from Src.Logics.deserializer import deserializer
+from Src.Logics.observer import observer
 from Src.Logics.prototype import prototype
 from Src.Logics.turnover_service import turnover_service
+from Src.Models.transaction_model import transaction_model
 
 
 class crud_service:
     """Выполняет сценарии CRUD через прослойку, не изменяя доменные модели."""
 
-    def __init__(self, adapter):
-        """Принимает адаптер существующего хранилища."""
+    def __init__(self, adapter, events: observer | None = None):
+        """Принимает адаптер хранилища и источник событий приложения."""
         self.__adapter = adapter
         self.__repository = adapter.repository
         self.__loader = deserializer(deserialize_factory())
+        self.__events = events
 
     def types(self):
         """Возвращает доступные коллекции доменных сущностей."""
@@ -20,7 +25,7 @@ class crud_service:
 
     def list(self, collection):
         """Возвращает согласованный снимок запрошенной коллекции."""
-        with self.__repository.locked():
+        with self.__track(self.__subsystem(collection), "LIST", collection, level="DEBUG"), self.__repository.locked():
             return self.__adapter.list(collection)
 
     def __criteria(self, filters) -> list[filter_dto]:
@@ -36,23 +41,27 @@ class crud_service:
 
     def turnover(self, filters, **period):
         """Передаёт исходные движения расчёту ОСВ до применения условий отбора."""
-        criteria = self.__criteria(filters)
-        return turnover_service(self.list("transactions"), **period).build(criteria)
+        with self.__track("warehouse", "TURNOVER", level="DEBUG"):
+            criteria = self.__criteria(filters)
+            with self.__repository.locked():
+                transactions = self.__adapter.list("transactions")
+            return turnover_service(transactions, **period).build(criteria)
 
     def snapshot(self) -> dict:
         """Читает полный согласованный снимок текущих данных, включая новые коллекции."""
-        with self.__repository.locked():
+        with self.__track("warehouse", "SNAPSHOT", level="DEBUG"), self.__repository.locked():
             return self.__adapter.snapshot()
 
     def restore_snapshot(self, source: dict) -> None:
         """Проверяет и целиком восстанавливает снимок без частичных изменений."""
-        with self.__repository.locked():
+        with self.__track("warehouse", "RESTORE_SNAPSHOT"), self.__repository.locked():
             collections = self.__loader.deserialize_collections(source, self.__repository.types())
             self.__adapter.restore_snapshot(collections)
 
     def get(self, collection, code):
         """Получает модель через индекс уникальных кодов."""
-        with self.__repository.locked():
+        target = f"{collection}/{code}"
+        with self.__track(self.__subsystem(collection), "GET", target, level="DEBUG"), self.__repository.locked():
             return self.__adapter.get(collection, code)
 
     def find_entity(self, entity_type, code):
@@ -62,19 +71,56 @@ class crud_service:
 
     def create(self, collection, body):
         """Сначала проверяет модель, затем фиксирует запись и её ссылки."""
-        with self.__repository.locked():
+        with self.__track(self.__subsystem(collection), "CREATE", collection) as details, self.__repository.locked():
             candidate, record = self.__adapter.prepare(collection, body)
             self.__repository.create(collection, record)
+            details.extend(self.__entity_details(candidate))
             return candidate
 
     def update(self, collection, code, body):
         """Заменяет данные объекта с сохранением кода, если новый код не передан."""
-        with self.__repository.locked():
+        target = f"{collection}/{code}"
+        with self.__track(self.__subsystem(collection), "UPDATE", target) as details, self.__repository.locked():
             self.__repository.get(collection, code)
             candidate, record = self.__adapter.prepare(collection, body, code)
             self.__repository.update(collection, code, record)
+            details.extend(self.__entity_details(candidate))
             return candidate
 
     def delete(self, collection, code):
         """Удаляет только сущность без входящих ссылок."""
-        self.__repository.delete(collection, code)
+        target = f"{collection}/{code}"
+        with self.__track(self.__subsystem(collection), "DELETE", target) as details, self.__repository.locked():
+            if collection == "transactions" and self.__events is not None:
+                details.extend(self.__entity_details(self.__adapter.get(collection, code)))
+            self.__repository.delete(collection, code)
+
+    @staticmethod
+    def __subsystem(collection: str) -> str:
+        """Относит учёт складов и движений к подсистеме складского учёта."""
+        return "warehouse" if collection in ("warehouses", "transactions") else "crud"
+
+    @staticmethod
+    def __entity_details(entity) -> list[str]:
+        """Возвращает код сущности и параметры движения для сообщения журнала."""
+        details = [f"код={entity.unique_code}"]
+        if isinstance(entity, transaction_model):
+            movement = "приход" if entity.value > 0 else "расход"
+            details.extend((f"склад={entity.storage.unique_code}", movement, f"количество={abs(entity.value):g}"))
+        return details
+
+    @contextmanager
+    def __track(self, subsystem: str, action: str, target: str = "", *, level: str = "INFO"):
+        """Публикует исход операции после выхода из блокировки хранилища."""
+        details = []
+        description = f"{action} {target}".rstrip()
+        try:
+            yield details
+        except Exception as error:
+            if self.__events is not None:
+                self.__events.publish("ERROR", subsystem, f"{description} отклонено ({type(error).__name__})")
+            raise
+        else:
+            if self.__events is not None:
+                message = " ".join((description, "выполнено", *details))
+                self.__events.publish(level, subsystem, message)

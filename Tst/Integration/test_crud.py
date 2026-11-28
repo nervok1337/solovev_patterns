@@ -22,10 +22,11 @@ CONFIG = {
 
 
 @pytest.fixture
-def client(monkeypatch):
-    """Собирает настоящий API с независимыми данными без локального settings.json."""
+def client(monkeypatch, tmp_path):
+    """Собирает API с независимыми настройками, данными и журналом."""
     monkeypatch.delattr(storage_manager, "instance", raising=False)
     monkeypatch.delattr(settings_manager, "instance", raising=False)
+    monkeypatch.setenv("PATTERNS_LOG_PATH", str(tmp_path / "application.jsonl"))
 
     def load(manager, file_name="settings.json"):
         """Загружает тестовую конфигурацию через настоящий общий механизм."""
@@ -196,6 +197,7 @@ def test_success_legacy_serialization_swagger_and_reports(client):
     # Действие
     formats = client.get("/api/report-formats")
     spec = yaml.safe_load(client.get("/api-spec.yaml").text)
+    swagger_spec = client.get("/openapi.json").json()
     after = factory.create(main.storage).convert(main.storage)
     loader = json_deserializer(deserializer(deserialize_factory()))
     restored = loader.loads_storage(json.dumps(after))
@@ -206,6 +208,7 @@ def test_success_legacy_serialization_swagger_and_reports(client):
     assert set(after) == {"ranges", "groups", "warehouses", "nomenclatures", "recipes", "transactions", "is_loaded"}
     assert client.get("/ui/").status_code == 200
     assert "/api/entities/{entity_type}/{code}" in spec["paths"]
+    assert swagger_spec["servers"] == [{"url": ""}]
     assert formats.status_code == 200 and formats.json()
     assert client.get("/api/get_default_report", params=params).status_code == 200
     for name in formats.json():

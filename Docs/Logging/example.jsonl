@@ -1,0 +1,18 @@
+{"period": "2026-11-28T11:15:42.292502+00:00", "subsystem": "warehouse", "level": "DEBUG", "message": "LIST transactions выполнено"}
+{"period": "2026-11-28T11:15:42.295273+00:00", "subsystem": "web", "level": "INFO", "message": "GET /api/entities/transactions 200"}
+{"period": "2026-11-28T11:15:42.298963+00:00", "subsystem": "crud", "level": "INFO", "message": "CREATE groups выполнено код=6ece17d7f3e2465ebe85e0cabbf62411"}
+{"period": "2026-11-28T11:15:42.300125+00:00", "subsystem": "web", "level": "INFO", "message": "POST /api/entities/groups 201"}
+{"period": "2026-11-28T11:15:42.302070+00:00", "subsystem": "crud", "level": "DEBUG", "message": "GET groups/6ece17d7f3e2465ebe85e0cabbf62411 выполнено"}
+{"period": "2026-11-28T11:15:42.303213+00:00", "subsystem": "web", "level": "INFO", "message": "GET /api/entities/groups/6ece17d7f3e2465ebe85e0cabbf62411 200"}
+{"period": "2026-11-28T11:15:42.305865+00:00", "subsystem": "crud", "level": "INFO", "message": "UPDATE groups/6ece17d7f3e2465ebe85e0cabbf62411 выполнено код=6ece17d7f3e2465ebe85e0cabbf62411"}
+{"period": "2026-11-28T11:15:42.306948+00:00", "subsystem": "web", "level": "INFO", "message": "PUT /api/entities/groups/6ece17d7f3e2465ebe85e0cabbf62411 200"}
+{"period": "2026-11-28T11:15:42.308540+00:00", "subsystem": "crud", "level": "INFO", "message": "DELETE groups/6ece17d7f3e2465ebe85e0cabbf62411 выполнено"}
+{"period": "2026-11-28T11:15:42.309297+00:00", "subsystem": "web", "level": "INFO", "message": "DELETE /api/entities/groups/6ece17d7f3e2465ebe85e0cabbf62411 204"}
+{"period": "2026-11-28T11:15:42.313603+00:00", "subsystem": "warehouse", "level": "INFO", "message": "CREATE transactions выполнено код=9ae5afd193cb4ac0a1e1a9d01f9f3fe7 склад=6b16f6d13674406ca57efc304e9ce861 приход количество=5"}
+{"period": "2026-11-28T11:15:42.314585+00:00", "subsystem": "web", "level": "INFO", "message": "POST /api/entities/transactions 201"}
+{"period": "2026-11-28T11:15:42.318494+00:00", "subsystem": "warehouse", "level": "INFO", "message": "CREATE transactions выполнено код=3d98df00b0be4c92bbd407603b48f287 склад=6b16f6d13674406ca57efc304e9ce861 расход количество=2"}
+{"period": "2026-11-28T11:15:42.319847+00:00", "subsystem": "web", "level": "INFO", "message": "POST /api/entities/transactions 201"}
+{"period": "2026-11-28T11:15:42.329601+00:00", "subsystem": "warehouse", "level": "DEBUG", "message": "TURNOVER выполнено"}
+{"period": "2026-11-28T11:15:42.331636+00:00", "subsystem": "web", "level": "INFO", "message": "POST /api/turnover 200"}
+{"period": "2026-11-28T11:15:42.333807+00:00", "subsystem": "web", "level": "ERROR", "message": "POST /api/entities/groups 400"}
+{"period": "2026-11-28T11:15:42.334701+00:00", "subsystem": "settings", "level": "INFO", "message": "Изменены настройки: response_format"}
