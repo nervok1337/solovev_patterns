@@ -15,7 +15,6 @@ from Src.Logics.deserialize_factory import deserialize_factory
 from Src.Logics.entity_mapper import entity_mapper
 from Src.Logics.http_logging_middleware import http_logging_middleware
 from Src.Logics.logger_manager import logger_manager
-from Src.Logics.observer import observer
 from Src.Logics.storage_adapter import storage_adapter
 from Src.Logics.crud_service import crud_service
 from Src.Core.validator import argument_exception, operation_exception
@@ -144,13 +143,14 @@ def conflicting_entity(error):
 
 
 # Сборка приложения: прежнее хранилище остаётся источником начальных данных.
-events = observer()
+settings = settings_manager()
+if "logger" in globals():
+    settings.detach(logger)
 log_path = Path(environ.get("PATTERNS_LOG_PATH", Path(__file__).with_name("logs") / "application.jsonl"))
 logger = logger_manager(log_path)
-events.subscribe(logger.write)
-api.add_middleware(http_logging_middleware, position=MiddlewarePosition.BEFORE_EXCEPTION, events=events)
+api.add_middleware(http_logging_middleware, position=MiddlewarePosition.BEFORE_EXCEPTION, subscriber=logger)
 
-settings = settings_manager(events)
+settings.attach(logger)
 settings.load("settings.json")
 
 storage = storage_manager()
@@ -159,7 +159,8 @@ storage.convert(settings.settings)
 factory = report_factory(lambda: settings.settings.response_format)
 convertors = convert_factory()
 mapper = entity_mapper(deserialize_factory(), convertors)
-crud = crud_service(storage_adapter(storage, mapper, settings.settings), events)
+crud = crud_service(storage_adapter(storage, mapper, settings.settings))
+crud.attach(logger)
 
 for error_type in (ValueError, argument_exception):
     api.app.register_error_handler(error_type, invalid_data)

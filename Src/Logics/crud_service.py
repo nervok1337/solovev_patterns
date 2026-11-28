@@ -1,23 +1,23 @@
 from contextlib import contextmanager
 
+from Src.Core.observable import observable
 from Src.Dtos.filter_dto import filter_dto
 from Src.Logics.deserialize_factory import deserialize_factory
 from Src.Logics.deserializer import deserializer
-from Src.Logics.observer import observer
 from Src.Logics.prototype import prototype
 from Src.Logics.turnover_service import turnover_service
 from Src.Models.transaction_model import transaction_model
 
 
-class crud_service:
+class crud_service(observable):
     """Выполняет сценарии CRUD через прослойку, не изменяя доменные модели."""
 
-    def __init__(self, adapter, events: observer | None = None):
-        """Принимает адаптер хранилища и источник событий приложения."""
+    def __init__(self, adapter):
+        """Принимает адаптер хранилища и создаёт собственные подписки наблюдателей."""
+        super().__init__()
         self.__adapter = adapter
         self.__repository = adapter.repository
         self.__loader = deserializer(deserialize_factory())
-        self.__events = events
 
     def types(self):
         """Возвращает доступные коллекции доменных сущностей."""
@@ -96,7 +96,7 @@ class crud_service:
         """Удаляет только сущность без входящих ссылок."""
         target = f"{collection}/{code}"
         with self.__track(self.__subsystem(collection), "DELETE", target) as details, self.__repository.locked():
-            if collection == "transactions" and self.__events is not None:
+            if collection == "transactions":
                 details.extend(self.__entity_details(self.__adapter.get(collection, code)))
             self.__repository.delete(collection, code)
 
@@ -117,16 +117,15 @@ class crud_service:
 
     @contextmanager
     def __track(self, subsystem: str, action: str, target: str = "", *, level: str = "INFO"):
-        """Публикует исход операции после выхода из блокировки хранилища."""
+        """Уведомляет наблюдателей об исходе операции после выхода из блокировки."""
         details = []
         description = f"{action} {target}".rstrip()
         try:
             yield details
         except Exception as error:
-            if self.__events is not None:
-                self.__events.publish("ERROR", subsystem, f"{description} отклонено ({type(error).__name__})")
+            self.notify("log", {"level": "ERROR", "subsystem": subsystem,
+                                "message": f"{description} отклонено ({type(error).__name__})"})
             raise
         else:
-            if self.__events is not None:
-                message = " ".join((description, "выполнено", *details))
-                self.__events.publish(level, subsystem, message)
+            message = " ".join((description, "выполнено", *details))
+            self.notify("log", {"level": level, "subsystem": subsystem, "message": message})

@@ -1,15 +1,17 @@
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from Src.Logics.observer import observer
+from Src.Core.abstract_observer import abstract_observer
+from Src.Core.observable import observable
 
 
-class http_logging_middleware:
+class http_logging_middleware(observable):
     """Публикует метод, путь и статус каждого HTTP-запроса."""
 
-    def __init__(self, app: ASGIApp, events: observer) -> None:
-        """Принимает приложение и общий источник событий."""
+    def __init__(self, app: ASGIApp, subscriber: abstract_observer) -> None:
+        """Принимает приложение и подписывает объект-наблюдатель HTTP-событий."""
+        super().__init__()
         self.__app = app
-        self.__events = events
+        self.attach(subscriber)
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         """Перехватывает статус ответа, включая ошибки маршрутизации и валидации."""
@@ -30,4 +32,5 @@ class http_logging_middleware:
             await self.__app(scope, receive, capture_status)
         finally:
             level = "ERROR" if status >= 400 else "INFO"
-            self.__events.publish(level, "web", f"{scope['method']} {scope['path']} {status}")
+            self.notify("log", {"level": level, "subsystem": "web",
+                                "message": f"{scope['method']} {scope['path']} {status}"})

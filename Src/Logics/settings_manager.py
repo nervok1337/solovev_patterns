@@ -1,35 +1,33 @@
 import json
 
 from Src.Core.abstract_manager import abstract_manager
+from Src.Core.abstract_observer import abstract_observer
 from Src.Core.common import common
+from Src.Core.observable import observable
 from Src.Core.validator import argument_exception, validator
 from Src.Dtos.report_type_dto import report_type_enum
 from Src.Logics.deserialize_factory import deserialize_factory
 from Src.Logics.deserializer import deserializer
-from Src.Logics.observer import observer
 from Src.Models.settings_model import settings_model
 
 
-class settings_manager(abstract_manager):
+class settings_manager(observable, abstract_manager, abstract_observer):
     """Преобразует настройки и предоставляет единый экземпляр менеджера."""
 
-    __events: observer | None = None
-
-    def __new__(cls, events: observer | None = None):
+    def __new__(cls):
         """Возвращает единственный экземпляр менеджера настроек."""
         if not hasattr(cls, "instance"):
             cls.instance = super().__new__(cls)
         return cls.instance
 
-    def __init__(self, events: observer | None = None) -> None:
+    def __init__(self) -> None:
         """Инициализирует состояние только при первом создании singleton."""
-        if events is not None:
-            self.__events = events
         if getattr(self, "_settings_manager__initialized", False):
             return
 
+        super().__init__()
         self.__settings = settings_model()
-        self.__settings.set_change_handler(self.__setting_changed)
+        self.__settings.attach(self)
         self.__is_loaded = False
         self.__initialized = True
 
@@ -64,13 +62,13 @@ class settings_manager(abstract_manager):
             raise argument_exception(str(error)) from error
 
         changed = []
-        if self.__is_loaded and self.__events is not None:
+        if self.__is_loaded:
             changed = self.__changed_fields(self.__settings, converted_settings)
-        self.__settings.set_change_handler(None)
-        converted_settings.set_change_handler(self.__setting_changed)
+        self.__settings.detach(self)
+        converted_settings.attach(self)
         self.__settings = converted_settings
         self.__is_loaded = True
-        self.__publish_changes(changed)
+        self.__notify_changes(changed)
         return True
 
     @classmethod
@@ -88,19 +86,21 @@ class settings_manager(abstract_manager):
         return [f"organization.{field}" for field in common.get_fields(current)
                 if field != "unique_code" and getattr(previous, field, None) != getattr(current, field)]
 
-    def __setting_changed(self, field: str, previous: object, current: object) -> None:
-        """Обрабатывает изменение через публичное свойство активной модели."""
-        if self.__events is None:
+    def update(self, event: str, data: dict) -> None:
+        """Принимает изменения от активной модели через контракт наблюдателя."""
+        if event != "setting_changed":
             return
+        field, previous, current = data["field"], data["previous"], data["current"]
         if field == "organization":
-            self.__publish_changes(self.__organization_changes(previous, current))
+            self.__notify_changes(self.__organization_changes(previous, current))
         elif previous != current:
-            self.__publish_changes([field])
+            self.__notify_changes([field])
 
-    def __publish_changes(self, changed: list[str]) -> None:
-        """Публикует имена изменённых настроек."""
-        if changed and self.__events is not None:
-            self.__events.publish("INFO", "settings", f"Изменены настройки: {', '.join(changed)}")
+    def __notify_changes(self, changed: list[str]) -> None:
+        """Уведомляет подписчиков менеджера об именах изменённых настроек."""
+        if changed:
+            self.notify("log", {"level": "INFO", "subsystem": "settings",
+                                "message": f"Изменены настройки: {', '.join(changed)}"})
 
     @property
     def settings(self) -> settings_model:

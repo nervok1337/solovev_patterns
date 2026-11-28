@@ -1,12 +1,11 @@
-from collections.abc import Callable
-
 from Src.Core.abstract_model import abstract_model
+from Src.Core.observable import observable
 from Src.Core.validator import validator
 from Src.Dtos.report_type_dto import report_type_enum
 from Src.Models.organization_model import organization_model
 
 
-class settings_model(abstract_model):
+class settings_model(observable, abstract_model):
     """Настройки приложения."""
 
     # Карточка организации
@@ -17,16 +16,10 @@ class settings_model(abstract_model):
     __account_name:str = ""
     __is_first_start: bool = True
     __response_format: report_type_enum = report_type_enum.TXT
-    __change_handler: Callable[[str, object, object], None] | None = None
-
-    def set_change_handler(self, handler: Callable[[str, object, object], None] | None) -> None:
-        """Подключает обработчик изменений активной модели настроек."""
-        self.__change_handler = handler
 
     def __notify_change(self, field: str, previous: object, current: object) -> None:
-        """Передаёт обработчику значение до и после успешного присваивания."""
-        if self.__change_handler is not None:
-            self.__change_handler(field, previous, current)
+        """Уведомляет объекты-наблюдатели о значениях до и после успешного присваивания."""
+        self.notify("setting_changed", {"field": field, "previous": previous, "current": current})
 
     @property
     def organization(self) -> organization_model:
