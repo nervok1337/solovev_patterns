@@ -1,0 +1,16 @@
+{"period": "2026-12-05T12:15:57.699290+00:00", "subsystem": "crud", "level": "INFO", "message": "CREATE groups выполнено код=ef327d95718e40e9bac67f7fa3633b1b"}
+{"period": "2026-12-05T12:15:57.701227+00:00", "subsystem": "web", "level": "INFO", "message": "POST /api/entities/groups 201"}
+{"period": "2026-12-05T12:15:57.715654+00:00", "subsystem": "crud", "level": "INFO", "message": "CREATE ranges выполнено код=c06c4ee09ae149dd8b41abbb834a25c6"}
+{"period": "2026-12-05T12:15:57.717173+00:00", "subsystem": "web", "level": "INFO", "message": "POST /api/entities/ranges 201"}
+{"period": "2026-12-05T12:15:57.734735+00:00", "subsystem": "crud", "level": "INFO", "message": "CREATE nomenclatures выполнено код=b87bf3e2ae5f4454896a2ba001174fe8"}
+{"period": "2026-12-05T12:15:57.736199+00:00", "subsystem": "web", "level": "INFO", "message": "POST /api/entities/nomenclatures 201"}
+{"period": "2026-12-05T12:15:57.753557+00:00", "subsystem": "crud", "level": "INFO", "message": "CREATE ingredients выполнено код=59adb0be9b1c4d54bb1dde5837fb928a"}
+{"period": "2026-12-05T12:15:57.755147+00:00", "subsystem": "web", "level": "INFO", "message": "POST /api/entities/ingredients 201"}
+{"period": "2026-12-05T12:15:57.774617+00:00", "subsystem": "crud", "level": "INFO", "message": "CREATE recipes выполнено код=9b139aae3e574ec8a0204a5b0690f995"}
+{"period": "2026-12-05T12:15:57.775985+00:00", "subsystem": "web", "level": "INFO", "message": "POST /api/entities/recipes 201"}
+{"period": "2026-12-05T12:15:57.795694+00:00", "subsystem": "crud", "level": "DEBUG", "message": "LIST recipes выполнено"}
+{"period": "2026-12-05T12:15:57.797481+00:00", "subsystem": "web", "level": "INFO", "message": "GET /api/entities/recipes 200"}
+{"period": "2026-12-05T12:15:57.807981+00:00", "subsystem": "crud", "level": "INFO", "message": "DELETE nomenclatures/b87bf3e2ae5f4454896a2ba001174fe8 выполнено очищены рецепты=9b139aae3e574ec8a0204a5b0690f995"}
+{"period": "2026-12-05T12:15:57.809041+00:00", "subsystem": "web", "level": "INFO", "message": "DELETE /api/entities/nomenclatures/b87bf3e2ae5f4454896a2ba001174fe8 204"}
+{"period": "2026-12-05T12:15:57.826444+00:00", "subsystem": "crud", "level": "DEBUG", "message": "LIST recipes выполнено"}
+{"period": "2026-12-05T12:15:57.828010+00:00", "subsystem": "web", "level": "INFO", "message": "GET /api/entities/recipes 200"}

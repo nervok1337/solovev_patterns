@@ -26,12 +26,14 @@ class observable:
         with self.__lock:
             self.__observers.discard(subscriber)
 
-    def notify(self, event: str, data: dict) -> None:
-        """Уведомляет снимок подписчиков, изолируя сбой каждого наблюдателя."""
+    def notify(self, event: str, data: dict, *, raise_errors: bool = False) -> None:
+        """Уведомляет снимок подписчиков и при необходимости передаёт ошибку вызывающему коду."""
         with self.__lock:
             subscribers = tuple(self.__observers)
         for subscriber in subscribers:
             try:
                 subscriber.update(event, data)
             except Exception:
+                if raise_errors:
+                    raise
                 logging.getLogger(__name__).exception("Не удалось обработать событие наблюдаемого объекта")

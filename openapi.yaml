@@ -180,7 +180,8 @@ paths:
           $ref: '#/components/responses/Conflict'
     delete:
       operationId: main.delete_entity
-      summary: Удалить неиспользуемую сущность
+      summary: Удалить сущность
+      description: Удаление номенклатуры очищает составы рецептов. Другие входящие ссылки блокируют удаление.
       responses:
         '204':
           description: Сущность удалена
