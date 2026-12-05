@@ -125,6 +125,48 @@ def test_success_reference_lifecycle_and_atomic_validation(client, inputs):
     assert released.status_code == 200 and deleted.status_code == 204
 
 
+def test_success_delete_nomenclature_cleans_recipes_atomically(client, inputs):
+    """<summary>Проверяет очистку общих и вложенных рецептов, защиту движений и запись в журнале.</summary>"""
+    # Подготовка
+    from main import log_path
+
+    product = inputs["ingredients"]["nomenclature"]
+    first = create(client, "ingredients", inputs["ingredients"])
+    second = create(client, "ingredients", inputs["ingredients"])
+    other_product = create(client, "nomenclatures", {**inputs["nomenclatures"], "name": "Другой товар"})
+    other = create(client, "ingredients", {**inputs["ingredients"], "nomenclature": ref(other_product)})
+    nested = create(client, "recipes", {"name": "Основа", "ingredients": [ref(first), ref(other)]})
+    recipe = create(client, "recipes", {"name": "Блюдо", "ingredients": [ref(nested), ref(first), ref(second)]})
+    warehouse = create(client, "warehouses", inputs["warehouses"])
+    movement = create(client, "transactions", {"nomenclature": product, "storage": ref(warehouse),
+                                               "value": 10, "period": "2026-11-01T12:00:00"})
+    product_url = f"/api/entities/nomenclatures/{product['ref']}"
+    recipes_url = "/api/entities/recipes"
+    before = client.get(recipes_url).json()
+
+    # Действие
+    blocked = client.delete(product_url)
+    after_conflict = client.get(recipes_url).json()
+    released = client.delete(f"/api/entities/transactions/{movement['unique_code']}")
+    deleted = client.delete(product_url)
+    after = {item["unique_code"]: item for item in client.get(recipes_url).json()}
+    records = [json.loads(line) for line in log_path.read_text(encoding="utf-8").splitlines()]
+
+    # Проверки
+    assert (blocked.status_code, released.status_code, deleted.status_code) == (409, 204, 204)
+    assert after_conflict == before
+    assert after[nested["unique_code"]]["ingredients"] == [ref(other)]
+    assert after[recipe["unique_code"]]["ingredients"] == [ref(nested)]
+    assert after[recipe["unique_code"]]["gross_weight"] == other["gross_weight"]
+    assert after[recipe["unique_code"]]["net_weight"] == other["net_weight"]
+    assert client.get(product_url).status_code == 404
+    for ingredient in (first, second):
+        assert client.get(f"/api/entities/ingredients/{ingredient['unique_code']}").status_code == 404
+    cleanup = [row for row in records if "очищены рецепты" in row["message"]]
+    assert len(cleanup) == 1 and cleanup[0]["subsystem"] == "crud" and cleanup[0]["level"] == "INFO"
+    assert all(code in cleanup[0]["message"] for code in (product["ref"], nested["unique_code"], recipe["unique_code"]))
+
+
 def test_success_recode_and_failed_changes_preserve_data(client):
     """<summary>Проверяет свободную смену кода, конфликты и отсутствие частичных изменений при неверных данных.</summary>"""
     # Подготовка

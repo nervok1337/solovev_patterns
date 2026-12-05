@@ -165,12 +165,39 @@ class storage_repository:
             self.__collections[collection][code] = None
             self.__links[code] = targets
 
-    def delete(self, collection, code):
-        """Удаляет свободную запись и снимает её исходящие ссылки."""
+    def delete(self, collection, code, *, updates=None, dependents=()):
+        """Атомарно удаляет записи и применяет изменения, снимающие входящие ссылки."""
         with self.__lock:
-            if not self.can_delete(collection, code):
+            self.__collection(collection)
+            if self.__data[code][0] != collection:
+                raise KeyError(code)
+
+            removed = {code, *dependents}
+            delta = Counter()
+            for target in removed:
+                delta.subtract(self.__links[target])
+
+            replacements = {}
+            for target, values in (updates or {}).items():
+                if target in removed or values["unique_code"] != target:
+                    raise ValueError("Некорректное изменение при удалении")
+                name, _ = self.__data[target]
+                links = Counter(self.__references(values))
+                previous = self.__links[target]
+                if links - previous:
+                    raise ValueError("При удалении нельзя добавлять ссылки")
+                delta.subtract(previous - links)
+                replacements[target] = (name, deepcopy(values)), links
+
+            if any(self.__counts[target] + delta[target] for target in removed):
                 raise operation_exception("Сущность используется другим объектом")
-            self.__counts.subtract(self.__links.pop(code))
-            del self.__data[code]
-            del self.__collections[collection][code]
-            self.__counts.pop(code, None)
+
+            for target, (record, links) in replacements.items():
+                self.__data[target] = record
+                self.__links[target] = links
+            self.__counts.update(delta)
+            for target in removed:
+                name, _ = self.__data.pop(target)
+                del self.__links[target]
+                del self.__collections[name][target]
+                self.__counts.pop(target, None)

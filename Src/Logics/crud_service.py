@@ -93,9 +93,17 @@ class crud_service(observable):
             return candidate
 
     def delete(self, collection, code):
-        """Удаляет только сущность без входящих ссылок."""
+        """Удаляет сущность с учётом изменений, подготовленных её наблюдателями."""
         target = f"{collection}/{code}"
         with self.__track(self.__subsystem(collection), "DELETE", target) as details, self.__repository.locked():
+            if collection == "nomenclatures":
+                self.__repository.get(collection, code)
+                cleanup = {"code": code, "updates": {}, "dependents": set()}
+                self.notify("nomenclature_deleting", cleanup, raise_errors=True)
+                self.__repository.delete(collection, code, updates=cleanup["updates"], dependents=cleanup["dependents"])
+                if cleanup["updates"]:
+                    details.append(f"очищены рецепты={', '.join(cleanup['updates'])}")
+                return
             if collection == "transactions":
                 details.extend(self.__entity_details(self.__adapter.get(collection, code)))
             self.__repository.delete(collection, code)

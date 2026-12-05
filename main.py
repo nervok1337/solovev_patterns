@@ -15,6 +15,7 @@ from Src.Logics.deserialize_factory import deserialize_factory
 from Src.Logics.entity_mapper import entity_mapper
 from Src.Logics.http_logging_middleware import http_logging_middleware
 from Src.Logics.logger_manager import logger_manager
+from Src.Logics.recipe_cleanup_observer import recipe_cleanup_observer
 from Src.Logics.storage_adapter import storage_adapter
 from Src.Logics.crud_service import crud_service
 from Src.Core.validator import argument_exception, operation_exception
@@ -122,7 +123,7 @@ def replace_entity(entity_type, code, body):
 
 
 def delete_entity(entity_type, code):
-    """Удаляет свободную сущность через CRUD-сервис."""
+    """Передаёт удаление сущности CRUD-сервису."""
     crud.delete(entity_type, code)
     return "", 204
 
@@ -159,7 +160,10 @@ storage.convert(settings.settings)
 factory = report_factory(lambda: settings.settings.response_format)
 convertors = convert_factory()
 mapper = entity_mapper(deserialize_factory(), convertors)
-crud = crud_service(storage_adapter(storage, mapper, settings.settings))
+adapter = storage_adapter(storage, mapper, settings.settings)
+crud = crud_service(adapter)
+recipe_cleanup = recipe_cleanup_observer(adapter.repository)
+crud.attach(recipe_cleanup)
 crud.attach(logger)
 
 for error_type in (ValueError, argument_exception):
